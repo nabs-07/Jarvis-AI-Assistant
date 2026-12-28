@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>JARVIS</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root { --acc: 15,181,201; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%; overflow: hidden; background: #03060c; color: #cfeff5;
+  font-family: "Segoe UI", system-ui, sans-serif; user-select: none;
+}
+body { background: radial-gradient(ellipse at 50% 42%, #0b1d33 0%, #050b16 55%, #02050a 100%); }
+
+/* faint grid + scanlines */
+body::before {
+  content: ""; position: fixed; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(rgba(var(--acc), .05) 1px, transparent 1px) 0 0 / 48px 48px,
+    linear-gradient(90deg, rgba(var(--acc), .05) 1px, transparent 1px) 0 0 / 48px 48px;
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 30%, transparent 78%);
+  mask-image: radial-gradient(ellipse at center, #000 30%, transparent 78%);
+}
+body::after {
+  content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .3;
+  background: repeating-linear-gradient(rgba(0,0,0,.35) 0 1px, transparent 1px 3px);
+}
+
+#app {
+  position: relative; height: 100%; display: grid; gap: 18px; padding: 22px;
+  grid-template-columns: minmax(260px, 24vw) 1fr minmax(260px, 24vw);
+}
+.col { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+
+/* glass panels with corner brackets */
+.panel {
+  position: relative; padding: 14px 16px; border-radius: 14px;
+  background: linear-gradient(160deg, rgba(14,34,58,.62), rgba(6,16,30,.62));
+  border: 1px solid rgba(var(--acc), .28);
+  box-shadow: 0 0 18px rgba(var(--acc), .08) inset, 0 0 24px rgba(var(--acc), .06);
+}
+.panel.grow { flex: 1; min-height: 0; overflow: hidden; }
+.panel::before, .panel::after {
+  content: ""; position: absolute; width: 14px; height: 14px; border: 2px solid rgb(var(--acc));
+}
+.panel::before { top: -1px; left: -1px; border-right: 0; border-bottom: 0; border-top-left-radius: 14px; }
+.panel::after { bottom: -1px; right: -1px; border-left: 0; border-top: 0; border-bottom-right-radius: 14px; }
+.panel h3 {
+  display: flex; justify-content: space-between; margin-bottom: 10px;
+  font-size: 11px; font-weight: 600; letter-spacing: .28em; color: rgba(var(--acc), .95);
+}
+.tag { font-size: 9px; letter-spacing: .2em; opacity: .5; font-weight: 400; }
+
+.hello { font-size: 15px; color: rgba(var(--acc), .95); }
+.clock { font-size: 46px; font-weight: 200; letter-spacing: .04em; line-height: 1.15; }
+.date { font-size: 12px; opacity: .65; letter-spacing: .12em; text-transform: uppercase; }
+
+.row { display: flex; justify-content: space-between; font: 12px Consolas, monospace; margin-bottom: 4px; }
+.bar { height: 6px; border-radius: 3px; background: rgba(var(--acc), .15); }
+.bar i {
+  display: block; height: 100%; width: 0; border-radius: 3px; transition: width .6s;
+  background: rgb(var(--acc)); box-shadow: 0 0 8px rgb(var(--acc));
+}
+.flags { margin-top: 12px; }
+.ok { color: #4dffb0; } .bad { color: #ff5c5c; }
+
+.list { list-style: none; font: 12px Consolas, monospace; }
+.list li {
+  display: flex; gap: 10px; padding: 5px 0; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; border-bottom: 1px solid rgba(var(--acc), .08);
+}
+.list li:nth-child(n+6) { opacity: .65; }
+.list li:nth-child(n+9) { opacity: .4; }
+.list .t { color: rgba(var(--acc), .7); }
+
+.weather { display: flex; align-items: center; gap: 16px; }
+.weather .temp { font-size: 44px; font-weight: 200; }
+.weather .desc { font-size: 12px; opacity: .7; letter-spacing: .1em; }
+
+/* center column */
+.center { display: flex; flex-direction: column; align-items: center; min-height: 0; }
+.brand { margin-top: 4px; font-size: 13px; letter-spacing: .9em; text-indent: .9em; color: rgba(var(--acc), .85); }
+#stage { flex: 1; min-height: 0; width: 100%; }
+.bubble {
+  max-width: 520px; min-height: 46px; margin: 6px 0 10px; padding: 12px 20px; text-align: center;
+  font-size: 15px; border-radius: 16px; border: 1px solid rgba(var(--acc), .35);
+  background: rgba(8,22,40,.7); box-shadow: 0 0 22px rgba(var(--acc), .15);
+}
+.micwrap { position: relative; width: min(560px, 100%); height: 96px; }
+#wave { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mic {
+  position: absolute; left: 50%; top: 50%; width: 76px; height: 76px; margin: -38px 0 0 -38px;
+  border-radius: 50%; border: 2px solid rgba(var(--acc), .9);
+  background: radial-gradient(circle at 50% 40%, rgba(var(--acc), .35), rgba(5,12,24,.95) 70%);
+  box-shadow: 0 0 22px rgba(var(--acc), .7), inset 0 0 18px rgba(var(--acc), .4);
+}
+.mic::before {
+  content: ""; position: absolute; inset: -9px; border-radius: 50%;
+  border: 2px dashed rgba(var(--acc), .5); animation: spin 10s linear infinite;
+}
+.mic svg { position: absolute; left: 50%; top: 50%; margin: -15px 0 0 -15px; color: rgb(var(--acc)); }
+@keyframes spin { to { transform: rotate(360deg); } }
+.mic { cursor: pointer; }
+.mic:hover { filter: brightness(1.25); }
+.state { margin-top: 6px; font-size: 15px; letter-spacing: .5em; text-indent: .5em; color: rgb(var(--acc)); }
+.hint { margin: 8px 0 2px; font-size: 10px; letter-spacing: .18em; opacity: .45; text-align: center; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- LEFT COLUMN -->
+  <div class="col">
+    <div class="panel">
+      <div class="hello" id="hello">Good evening, Sir.</div>
+      <div class="clock" id="clock">00:00</div>
+      <div class="date" id="date"></div>
+    </div>
+    <div class="panel">
+      <h3>SYSTEM STATUS</h3>
+      <div class="row"><span>CPU</span><b id="cpuv">0%</b></div>
+      <div class="bar"><i id="cpub"></i></div>
+      <div class="row" style="margin-top:10px"><span>MEMORY</span><b id="ramv">0%</b></div>
+      <div class="bar"><i id="ramb"></i></div>
+      <div class="flags" id="flags"></div>
+    </div>
+    <div class="panel grow">
+      <h3>COMMAND HISTORY</h3>
+      <ul class="list" id="history"></ul>
+    </div>
+  </div>
+
+  <!-- CENTER COLUMN -->
+  <div class="center">
+    <div class="brand">J.A.R.V.I.S</div>
+    <canvas id="stage"></canvas>
+    <div class="bubble" id="bubble"></div>
+    <div class="micwrap">
+      <canvas id="wave"></canvas>
+      <div class="mic">
+        <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor"
+             stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="3" width="6" height="11" rx="3"></rect>
+          <path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path>
+        </svg>
+      </div>
+    </div>
+    <div class="state" id="statelabel">STANDBY</div>
+    <div class="hint">1 STANDBY &nbsp; 2 LISTENING &nbsp; 3 THINKING &nbsp; 4 EXECUTING &nbsp; 5 RESPONDING &nbsp; SPACE WAKE/SLEEP &nbsp; ENTER DEMO COMMAND</div>
+  </div>
+
+  <!-- RIGHT COLUMN -->
+  <div class="col">
+      <div class="panel">
+        <h3>WEATHER <span class="tag" id="wcity">--</span></h3>
+        <div class="weather">
+        <div class="temp" id="wtemp">--°</div>
+        <div class="desc" id="wdesc">LOADING WEATHER...</div>
+      </div>
+      <div id="wrain" style="font:11px Consolas,monospace;margin-top:8px;opacity:.85"></div>
+      <div id="wdays" style="margin-top:8px"></div>
+      <div style="font-size:9px;opacity:.45;margin-top:6px;letter-spacing:.1em"><a href="https://open-meteo.com/" onclick="return false" style="color:inherit;text-decoration:none">Weather data by Open-Meteo.com</a></div>
+    </div>
+        <div class="panel">
+      <h3>NEWS <span class="tag" id="newstopic">ASK ME</span></h3>
+      <ul class="list" id="newslist">
+        <li style="white-space:normal;display:block"><span class="t">--</span> Say "Hey Jarvis, what's the news?"</li>
+      </ul>
+    </div>
+    <div class="panel grow">
+      <h3>ACTIVITY FEED</h3>
+      <ul class="list" id="feed"></ul>
+    </div>
+  </div>
+</div>
+
+<script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+
+<script>
+(() => {
+  // ---------- settings (lower these if the laptop struggles) ----------
+  const USER_NAME = "Sir";
+  const PARTICLES = 750;
+  const FPS = 40;
+
+  const STATES = {
+    standby:    { color: [15, 181, 201],  speed: 0.15, amp: 0.02, ring: 6,   label: "STANDBY",    say: "Standing by. Say \u201CHey Jarvis\u201D to wake me." },
+    listening:  { color: [0, 229, 255],   speed: 0.35, amp: 0.10, ring: 18,  label: "LISTENING",  say: "I'm listening..." },
+    thinking:   { color: [168, 107, 255], speed: 0.90, amp: 0.05, ring: 70,  label: "THINKING",   say: "Working on it..." },
+    executing:  { color: [255, 176, 32],  speed: 1.10, amp: 0.04, ring: 110, label: "EXECUTING",  say: "Carrying out your request..." },
+    responding: { color: [77, 243, 255],  speed: 0.40, amp: 0.12, ring: 30,  label: "RESPONDING", say: "Here is what I found." }
+  };
+
+  const $ = id => document.getElementById(id);
+  const stage = $("stage"), wave = $("wave");
+  const sctx = stage.getContext("2d"), wctx = wave.getContext("2d");
+  let scale = 1, state = "standby";
+  let col = STATES.standby.color.slice();
+  let t = 0, ringAngle = 0, rotY = 0, level = 0;
+  let externalLevel = 0, externalUntil = 0;
+
+  // ---------- particle sphere ----------
+  const N = PARTICLES;
+  const ux = new Float32Array(N), uy = new Float32Array(N), uz = new Float32Array(N);
+  const pa = new Float32Array(N), pb = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const phi = Math.acos(1 - 2 * (i + 0.5) / N);
+    const th = Math.PI * (1 + Math.sqrt(5)) * i;
+    ux[i] = Math.cos(th) * Math.sin(phi);
+    uy[i] = Math.cos(phi);
+    uz[i] = Math.sin(th) * Math.sin(phi);
+    pa[i] = th; pb[i] = phi;
+  }
+  const sx = new Float32Array(N), sy = new Float32Array(N), sz = new Float32Array(N);
+  const bk = new Uint8Array(N);
+
+  function resize() {
+    scale = Math.min(window.devicePixelRatio || 1, 1.25);
+    for (const c of [stage, wave]) {
+      c.width = Math.max(1, Math.floor(c.clientWidth * scale));
+      c.height = Math.max(1, Math.floor(c.clientHeight * scale));
+    }
+  }
+  new ResizeObserver(resize).observe(stage);
+  new ResizeObserver(resize).observe(wave);
+  window.addEventListener("resize", resize);
+
+  // ---------- drawing ----------
+  function drawStage(dt) {
+    const ST = STATES[state];
+    const w = stage.width, h = stage.height, cx = w / 2, cy = h / 2;
+    const s = Math.min(w, h);
+    const R = s * 0.27;
+    const rgb = a => `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},${a})`;
+    sctx.clearRect(0, 0, w, h);
+    sctx.globalCompositeOperation = "source-over";
+
+    // ambient glow
+    let g = sctx.createRadialGradient(cx, cy, 0, cx, cy, s * 0.5);
+    g.addColorStop(0, rgb(0.22 + 0.2 * level));
+    g.addColorStop(1, rgb(0));
+    sctx.fillStyle = g;
+    sctx.fillRect(0, 0, w, h);
+
+    // ring 1: tick marks
+    ringAngle += ST.ring * Math.PI / 180 * dt;
+    const R1 = s * 0.46;
+    sctx.strokeStyle = rgb(0.55);
+    sctx.lineWidth = 1.2 * scale;
+    sctx.beginPath();
+    for (let i = 0; i < 120; i++) {
+      const a = i * Math.PI * 2 / 120 + ringAngle * 0.2;
+      const len = (i % 10 === 0 ? 12 : 5) * scale;
+      sctx.moveTo(cx + Math.cos(a) * R1, cy + Math.sin(a) * R1);
+      sctx.lineTo(cx + Math.cos(a) * (R1 + len), cy + Math.sin(a) * (R1 + len));
+    }
+    sctx.stroke();
+
+    // ring 2: thick rotating arcs
+    const R2 = s * 0.41;
+    sctx.lineWidth = 3 * scale;
+    sctx.strokeStyle = rgb(0.8);
+    for (let k = 0; k < 3; k++) {
+      const a0 = ringAngle + k * Math.PI * 2 / 3;
+      sctx.beginPath();
+      sctx.arc(cx, cy, R2, a0, a0 + 0.9);
+      sctx.stroke();
+    }
+
+    // ring 3: thin dashed counter-rotating ring
+    const R3 = s * 0.36;
+    sctx.lineWidth = 1.5 * scale;
+    sctx.strokeStyle = rgb(0.45);
+    sctx.setLineDash([4 * scale, 10 * scale]);
+    sctx.beginPath();
+    sctx.arc(cx, cy, R3, -ringAngle * 1.3, -ringAngle * 1.3 + Math.PI * 1.7);
+    sctx.stroke();
+    sctx.setLineDash([]);
+
+    // executing: three orbiting dots
+    if (state === "executing") {
+      sctx.fillStyle = rgb(1);
+      for (let k = 0; k < 3; k++) {
+        const a = ringAngle * 1.6 + k * Math.PI * 2 / 3;
+        sctx.beginPath();
+        sctx.arc(cx + Math.cos(a) * R3, cy + Math.sin(a) * R3, 4 * scale, 0, 7);
+        sctx.fill();
+      }
+    }
+
+    // particle sphere
+    rotY += ST.speed * dt;
+    const cY = Math.cos(rotY), sY = Math.sin(rotY);
+    const tilt = 0.35 + 0.08 * Math.sin(t * 0.5);
+    const cX = Math.cos(tilt), sX = Math.sin(tilt);
+    for (let i = 0; i < N; i++) {
+      const d = 1 + ST.amp * level * 4 * Math.sin(pa[i] * 4 + t * 3) * Math.cos(pb[i] * 3 - t * 2)
+                  + 0.015 * Math.sin(t * 1.3 + i);
+      const x = ux[i] * d, y = uy[i] * d, z = uz[i] * d;
+      const xr = x * cY + z * sY;
+      const zr = -x * sY + z * cY;
+      const yr = y * cX - zr * sX;
+      const zr2 = y * sX + zr * cX;
+      const p = 1 / (1 - zr2 * 0.3);
+      sx[i] = cx + xr * R * p;
+      sy[i] = cy + yr * R * p;
+      const depth = (zr2 + 1) / 2;
+      sz[i] = (1 + 2.2 * depth) * scale * p;
+      bk[i] = Math.min(3, Math.floor(depth * 4));
+    }
+    sctx.globalCompositeOperation = "lighter";
+    for (let k = 0; k < 4; k++) {
+      sctx.fillStyle = rgb(0.25 + 0.25 * k);
+      for (let i = 0; i < N; i++) {
+        if (bk[i] === k) sctx.fillRect(sx[i], sy[i], sz[i], sz[i]);
+      }
+    }
+
+    // bright core
+    g = sctx.createRadialGradient(cx, cy, 0, cx, cy, R * 0.35);
+    g.addColorStop(0, "rgba(255,255,255," + (0.5 + 0.3 * level) + ")");
+    g.addColorStop(0.4, rgb(0.5 + 0.3 * level));
+    g.addColorStop(1, rgb(0));
+    sctx.fillStyle = g;
+    sctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+    sctx.globalCompositeOperation = "source-over";
+
+    // thinking: scan line across the sphere
+    if (state === "thinking") {
+      const y = cy + Math.sin(t * 2.2) * R;
+      const gl = sctx.createLinearGradient(cx - R, y, cx + R, y);
+      gl.addColorStop(0, rgb(0));
+      gl.addColorStop(0.5, rgb(0.9));
+      gl.addColorStop(1, rgb(0));
+      sctx.fillStyle = gl;
+      sctx.fillRect(cx - R, y - scale, 2 * R, 2 * scale);
+    }
+  }
+
+  function drawWave() {
+    const w = wave.width, h = wave.height;
+    wctx.clearRect(0, 0, w, h);
+    const n = 49, mid = (n - 1) / 2;
+    const gap = w / (n + 1);
+    wctx.fillStyle = `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},0.85)`;
+    for (let i = 0; i < n; i++) {
+      const dist = Math.abs(i - mid) / mid;
+      if (dist < 0.13) continue; // keep clear for the mic orb
+      const amp = (state === "standby" ? 0.04 : level) * (1 - dist * 0.55)
+                  * (0.45 + 0.55 * Math.abs(Math.sin(t * 6 + i * 0.5)));
+      const bh = 3 * scale + amp * h * 0.9;
+      wctx.fillRect((i + 1) * gap - scale, h / 2 - bh / 2, 2 * scale, bh);
+    }
+  }
+
+  function updateLevel() {
+    let target = 0.05;
+    if (performance.now() < externalUntil) target = externalLevel;
+    else if (state === "listening") target = 0.25 + 0.5 * Math.abs(Math.sin(t * 3.1) * Math.sin(t * 1.7 + 1));
+    else if (state === "responding") target = 0.35 + 0.55 * Math.abs(Math.sin(t * 5.3) * Math.sin(t * 2.3));
+    else if (state === "thinking" || state === "executing") target = 0.15;
+    level += (target - level) * 0.2;
+  }
+
+  // ---------- main loop ----------
+  let last = performance.now(), frame = 0;
+  function loop(now) {
+    requestAnimationFrame(loop);
+    if (now - last < 1000 / FPS - 1) return;
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now; t += dt; frame++;
+
+    const target = STATES[state].color;
+    let moving = false;
+    for (let i = 0; i < 3; i++) {
+      const diff = target[i] - col[i];
+      if (Math.abs(diff) > 0.5) { col[i] += diff * 0.08; moving = true; }
+    }
+    if (moving && frame % 3 === 0) {
+      document.documentElement.style.setProperty("--acc", `${col[0] | 0},${col[1] | 0},${col[2] | 0}`);
+    }
+    updateLevel();
+    drawStage(dt);
+    drawWave();
+  }
+
+  // ---------- panels ----------
+  function tickClock() {
+    const d = new Date();
+    $("clock").textContent = d.toTimeString().slice(0, 5);
+    $("date").textContent = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+    const hr = d.getHours();
+    const part = hr < 12 ? "morning" : hr < 18 ? "afternoon" : "evening";
+    $("hello").textContent = `Good ${part}, ${USER_NAME}.`;
+  }
+  tickClock(); setInterval(tickClock, 1000);
+
+  const FLAGS = { "MICROPHONE": ["OFF", false], "WAKE WORD": ["OFF", false], "AI LINK": ["OFFLINE", false] };
+  function renderFlags() {
+    $("flags").innerHTML = Object.entries(FLAGS).map(([name, [text, ok]]) =>
+      `<div class="row"><span>${name}</span><b class="${ok ? "ok" : "bad"}">${text}</b></div>`).join("");
+  }
+  renderFlags();
+
+  let statusReal = false, cpu = 22, ram = 55;
+  function setStatus(c, r) {
+    $("cpuv").textContent = Math.round(c) + "%"; $("cpub").style.width = c + "%";
+    $("ramv").textContent = Math.round(r) + "%"; $("ramb").style.width = r + "%";
+  }
+  setStatus(cpu, ram);
+  setInterval(() => {   // demo values until Python sends real ones
+    if (statusReal) return;
+    cpu = Math.max(8, Math.min(60, cpu + Math.random() * 10 - 5));
+    ram = Math.max(40, Math.min(75, ram + Math.random() * 4 - 2));
+    setStatus(cpu, ram);
+  }, 1500);
+
+  function prepend(listId, html, max) {
+    const ul = $(listId);
+    const li = document.createElement("li");
+    li.innerHTML = html;
+    ul.insertBefore(li, ul.firstChild);
+    while (ul.children.length > max) ul.removeChild(ul.lastChild);
+  }
+  const esc = s => String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  function addLog(text) { prepend("feed", `<span class="t">${new Date().toTimeString().slice(0, 8)}</span>${esc(text)}`, 14); }
+  function addCommand(text) { prepend("history", `<span class="t">&gt;</span>${esc(text)}`, 14); }
+  function setBubble(text) { $("bubble").textContent = text; }
+
+  function setState(name) {
+    if (!STATES[name]) return;
+    state = name;
+    $("statelabel").textContent = STATES[name].label;
+    setBubble(STATES[name].say);
+    addLog("State: " + STATES[name].label);
+    frame = 0;
+  }
+
+  // ---------- demo keys (Python will call the API below instead) ----------
+  let demoCount = 0, micOn = false;
+  const KEYS = { "1": "standby", "2": "listening", "3": "thinking", "4": "executing", "5": "responding" };
+  window.addEventListener("keydown", e => {
+      if (window.jarvisLive) return;
+    if (KEYS[e.key]) setState(KEYS[e.key]);
+    else if (e.code === "Space") { e.preventDefault(); setState(state === "standby" ? "listening" : "standby"); }
+    else if (e.key === "Enter") { demoCount++; addCommand("demo command #" + demoCount); addLog("Command received (demo)"); }
+    else if (e.key === "m" || e.key === "M") {
+      micOn = !micOn;
+      FLAGS["MICROPHONE"] = [micOn ? "LIVE" : "OFF", micOn]; renderFlags();
+      addLog("Microphone " + (micOn ? "on" : "off"));
+    }
+  });
+
+    function setWeather(w) {
+    if (!w) return;
+    $("wcity").textContent = String(w.city).toUpperCase();
+    $("wtemp").textContent = Math.round(w.temp) + "°";
+    $("wdesc").innerHTML = esc(String(w.desc).toUpperCase()) +
+      "<br>FEELS " + Math.round(w.feels) + "° · HUMIDITY " + Math.round(w.humidity) + "%" +
+      "<br>WIND " + Math.round(w.wind) + " KM/H";
+    $("wrain").textContent = w.rain_text;
+    $("wdays").innerHTML = w.days.map(d =>
+      `<div class="row"><span>${esc(d.label)}</span><span>${esc(d.desc)}</span><b>${d.hi}° / ${d.lo}°</b></div>`
+    ).join("");
+  }
+    function setNews(topic, items) {
+    $("newstopic").textContent = String(topic).toUpperCase().slice(0, 18);
+    $("newslist").innerHTML = items.slice(0, 4).map(n =>
+      `<li style="white-space:normal;display:block"><span class="t">${esc(String(n.source).slice(0, 16).toUpperCase())}</span> ${esc(n.title)}</li>`
+    ).join("");
+  }
+
+
+    // the on-screen microphone button talks to Python
+  let bridge = null;
+  if (window.qt && window.QWebChannel) {
+    new QWebChannel(qt.webChannelTransport, ch => { bridge = ch.objects.bridge; });
+  }
+  document.querySelector(".mic").addEventListener("click", () => { if (bridge) bridge.micClicked(); });
+
+  // ---------- API for Python (used later) ----------
+  window.jarvis = {
+    setState, addLog, addCommand, setBubble, setWeather, setNews,
+    setLevel: v => { externalLevel = Math.max(0, Math.min(1, v)); externalUntil = performance.now() + 300; },
+    setStatus: (c, r) => { statusReal = true; setStatus(c, r); },
+    setFlag: (name, text, ok) => { FLAGS[name] = [text, ok]; renderFlags(); }
+  };
+
+  setBubble(STATES.standby.say);
+  addLog("Interface online");
+  resize();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
